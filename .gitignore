@@ -3,3 +3,6 @@ target
 rustfmt.toml
 **/*.rs.bk
 csmith
+
+# personal study helper
+help/
