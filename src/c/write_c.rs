@@ -1,3 +1,4 @@
+use std::fmt::format;
 use std::io::{Result, Write};
 
 use lang_c::ast::*;
@@ -138,18 +139,18 @@ impl WriteString for StructType {
             disp.push_str(&format!(" {}", ident.write_string()));
         }
 
-        disp.push_str(" { ");
-
         if let Some(decs) = &self.declarations {
+            disp.push_str(" { ");
             disp.push_str(&decs
                 .iter()
                 .map(|d| d.write_string())
+                .map(|s| format!("{}; ", s))
                 .collect::<Vec<_>>()
-                .join(", ")
+                .join(" ")
             );
+            disp.push_str(" }");
         }
 
-        disp.push_str(" }");
         disp
     }
 }
@@ -160,7 +161,7 @@ impl WriteString for StructDeclarator {
             unimplemented!("Bit width");
         }
 
-        match self.declarator {
+        match &self.declarator {
             Some(dec) => dec.write_string(),
             None => String::new(),
         }
@@ -181,7 +182,7 @@ impl WriteString for StructField {
             .iter()
             .map(|d| d.write_string())
             .collect::<Vec<_>>()
-            .join(" ");
+            .join(", ");
 
         String::from(format!("{} {}", specs, decs))
     }
@@ -212,7 +213,7 @@ impl WriteString for DeclaratorKind {
         match self {
             Self::Abstract => String::new(),
             Self::Identifier(ident) => ident.write_string(),
-            Self::Declarator(dec) => dec.write_string(),
+            Self::Declarator(dec) => format!("({})", dec.write_string()),
         }
     }
 }
@@ -220,7 +221,7 @@ impl WriteString for DeclaratorKind {
 impl WriteString for PointerQualifier {
     fn write_string(&self) -> String {
         match self {
-            Self::TypeQualifier(typequal) => format!("* {}", typequal.write_string()),
+            Self::TypeQualifier(typequal) => typequal.write_string(),
             Self::Extension(_) => unimplemented!("PointerQualifer::Extension"),
         }
     }
@@ -260,7 +261,7 @@ impl WriteString for ParameterDeclaration {
             .collect::<Vec<_>>()
             .join(" ");
 
-        match self.declarator {
+        match &self.declarator {
             Some(dec) => format!("{} {}", specs, dec.write_string()),
             None => specs,
         }
@@ -269,18 +270,63 @@ impl WriteString for ParameterDeclaration {
 
 impl WriteString for FunctionDeclarator {
     fn write_string(&self) -> String {
-        if let Some(_) = self.ellipsis {
+        if Ellipsis::Some == self.ellipsis {
             unimplemented!("FunctionDeclarator::Ellipsis")
         }
+
+        format!("({})",
+            self.parameters
+                .iter()
+                .map(|p| p.write_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
     }
 }
 
 impl WriteString for DerivedDeclarator {
     fn write_string(&self) -> String {
         match self {
-            Self::Abstract => String::new(),
-            Self::Identifier(ident) => ident.write_string(),
-            Self::Declarator(dec) => dec.write_string(),
+            Self::Pointer(ptrqual) => {
+                format!("* {}", ptrqual.iter()
+                        .map(|p| p.write_string())
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                )
+            },
+            Self::Array(arrdec) => arrdec.write_string(),
+            Self::Function(funcdec) => funcdec.write_string(),
+            Self::KRFunction(idents) => {
+                format!("({})", idents.iter()
+                        .map(|ident| ident.write_string())
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                )
+            },
+            Self::Block(_) => unimplemented!("DerivedDeclarator::Block")
         }
     }
 }
+
+impl WriteString for Declarator {
+    fn write_string(&self) -> String {
+        let mut ptrs = String::new();
+        let mut others = String::new();
+
+        let kind = self.kind.write_string();
+
+        for der in self.derived.iter() {
+            match der.node {
+                DerivedDeclarator::Pointer(_) => {
+                    ptrs.push_str(&der.write_string());
+                },
+                _ => {
+                    others.push_str(&der.write_string());
+                }
+            }
+        };
+
+        format!("{} {} {}", ptrs, kind, others)
+    }
+}
+
